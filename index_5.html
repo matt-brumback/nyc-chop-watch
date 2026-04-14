@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYC Chop Watch — Helicopter Complaint Tool</title>
+<meta name="description" content="Identify nonessential helicopters over Brooklyn, look up operators, and file complaints with the FAA, NYC 311, and your Council Member.">
+<meta property="og:title" content="NYC Chop Watch">
+<meta property="og:description" content="A community tool to track and report nonessential helicopter flights over NYC.">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111418;
+    --surface2: #181d24;
+    --border: #242b35;
+    --accent: #e8342a;
+    --accent2: #f5a623;
+    --green: #2db87a;
+    --purple: #a78bfa;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Barlow Condensed', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    border-bottom: 2px solid var(--accent);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo-block { display: flex; flex-direction: column; }
+
+  .logo {
+    font-family: var(--display);
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .logo .nyc { color: var(--muted); font-weight: 600; }
+  .logo .chop { color: var(--accent); }
+  .logo .watch { color: var(--text); }
+
+  .logo-tagline {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 12px;
+  }
+
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .dot.live { background: var(--green); animation: pulse 1.5s infinite; }
+  .dot.warn { background: var(--accent2); }
+  .dot.err  { background: var(--accent); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* ── LAYOUT ── */
+  main {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    gap: 20px;
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 10px 16px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .panel-title {
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .panel-body { padding: 16px; }
+
+  /* ── STATS ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px 12px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: var(--display);
+    font-size: 30px;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--text);
+  }
+  .stat-val.red { color: var(--accent); }
+  .stat-val.yellow { color: var(--accent2); }
+  .stat-val.green { color: var(--green); }
+
+  .stat-label {
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-top: 5px;
+  }
+
+  /* ── BUTTONS ── */
+  button {
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    border: none;
+    border-radius: 3px;
+    letter-spacing: 0.04em;
+    transition: all 0.12s;
+  }
+
+  .btn-primary { background: var(--accent); color: #fff; padding: 9px 16px; font-weight: 700; }
+  .btn-primary:hover { background: #c42820; }
+  .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); padding: 9px 16px; }
+  .btn-ghost:hover { border-color: var(--muted); }
+
+  .btn-sm { padding: 6px 12px; font-size: 11px; }
+
+  /* ── LOCATION ── */
+  .loc-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .loc-display {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 9px 13px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .loc-display .coord { color: var(--green); }
+
+  /* ── SCAN TOOLBAR ── */
+  .scan-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    gap: 10px;
+  }
+
+  .radius-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .last-scan { font-size: 11px; color: var(--muted); }
+
+  /* ── AIRCRAFT LIST ── */
+  #aircraft-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 440px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  #aircraft-list::-webkit-scrollbar { width: 3px; }
+  #aircraft-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .aircraft-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 11px 14px;
+    cursor: pointer;
+    transition: all 0.12s;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: start;
+  }
+  .aircraft-card:hover { border-color: var(--accent); background: rgba(232,52,42,0.04); }
+  .aircraft-card.selected { border-color: var(--accent); background: rgba(232,52,42,0.08); }
+  .aircraft-card.violation { border-left: 3px solid var(--accent); }
+
+  .ac-tail {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent2);
+    letter-spacing: 0.04em;
+    line-height: 1;
+  }
+
+  .ac-type-desc { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.07em; }
+  .ac-operator { font-size: 11px; color: var(--green); margin-top: 5px; font-weight: 500; }
+  .ac-operator.unk      { color: var(--muted); }
+  .ac-operator.registry { color: var(--accent2); }
+
+  .src-badge {
+    display: inline-block;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    padding: 1px 5px;
+    border-radius: 2px;
+    vertical-align: middle;
+    margin-left: 3px;
+  }
+  .src-confirmed { background: rgba(45,184,122,0.15); color: var(--green); border: 1px solid rgba(45,184,122,0.3); }
+  .src-registry  { background: rgba(245,166,35,0.12); color: var(--accent2); border: 1px solid rgba(245,166,35,0.25); }
+  .src-adsb      { background: rgba(96,165,250,0.12); color: #93c5fd; border: 1px solid rgba(96,165,250,0.25); }
+  .src-unknown   { background: rgba(100,116,139,0.1); color: var(--muted); border: 1px solid rgba(100,116,139,0.2); }
+  .ac-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+  .tag-commuter  { background:rgba(232,52,42,0.18); color:var(--accent); border:1px solid rgba(232,52,42,0.35); }
+  .tag-tourism   { background:rgba(245,166,35,0.15); color:var(--accent2); border:1px solid rgba(245,166,35,0.35); }
+  .tag-hamptons  { background:rgba(167,139,250,0.15); color:var(--purple); border:1px solid rgba(167,139,250,0.35); }
+  .tag-unknown   { background:rgba(100,116,139,0.15); color:var(--muted); border:1px solid rgba(100,116,139,0.25); }
+  .tag-violation { background:rgba(232,52,42,0.25); color:#ff7066; border:1px solid rgba(232,52,42,0.5); }
+
+  .ac-meta { text-align: right; }
+  .ac-alt {
+    font-family: var(--display);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .ac-alt.low { color: var(--accent); }
+  .ac-alt.ok  { color: var(--text); }
+  .ac-alt-unit { font-size: 9px; color: var(--muted); }
+  .ac-dist { font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .ac-route { font-size: 10px; color: var(--muted); margin-top: 3px; max-width: 110px; }
+
+  .empty-state {
+    text-align: center;
+    padding: 40px 16px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 2;
+  }
+  .empty-icon { font-size: 36px; opacity: .3; display: block; margin-bottom: 10px; }
+
+  /* ── NOTICE BOXES ── */
+  .notice {
+    border-radius: 3px;
+    padding: 10px 13px;
+    font-size: 11px;
+    line-height: 1.65;
+    margin-bottom: 12px;
+  }
+  .notice-yellow { background:rgba(245,166,35,0.08); border:1px solid rgba(245,166,35,0.25); color:var(--accent2); }
+  .notice-red    { background:rgba(232,52,42,0.08); border:1px solid rgba(232,52,42,0.3); color:#ff7066; }
+  .notice-blue   { background:rgba(96,165,250,0.08); border:1px solid rgba(96,165,250,0.25); color:#93c5fd; }
+  .notice strong { font-weight: 700; }
+
+  /* ── COMPLAINT PANEL ── */
+  .no-selection {
+    padding: 50px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 2;
+  }
+  .no-selection .big { font-family: var(--display); font-size: 48px; font-weight: 900; opacity: .1; display: block; margin-bottom: 8px; }
+
+  .complaint-form { display: flex; flex-direction: column; gap: 11px; }
+
+  .field-label {
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    margin-bottom: 4px;
+  }
+
+  .field-val {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 8px 11px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text);
+    width: 100%;
+    line-height: 1.5;
+  }
+
+  .field-val.editable { outline: none; transition: border-color .12s; }
+  .field-val.editable:focus { border-color: var(--accent2); }
+  textarea.field-val { resize: vertical; min-height: 100px; }
+
+  /* ── REPORT BUTTONS ── */
+  .report-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin: 4px 0;
+  }
+
+  .report-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.12s;
+    gap: 4px;
+  }
+  .report-btn:hover { border-color: var(--accent2); background: rgba(245,166,35,0.07); }
+
+  .report-btn .rb-label {
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--accent2);
+    letter-spacing: 0.04em;
+    line-height: 1;
+  }
+  .report-btn .rb-org  { font-size: 9px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+  .report-btn .rb-type { font-size: 9px; color: var(--muted); }
+
+  .workflow-note {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 12px;
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  .workflow-note ol { padding-left: 16px; }
+  .workflow-note li { margin-bottom: 2px; }
+
+  .filed-checks {
+    display: flex;
+    gap: 16px;
+    padding: 4px 0;
+  }
+  .filed-checks label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .filed-checks input { accent-color: var(--green); }
+
+  .btn-log {
+    width: 100%;
+    padding: 13px;
+    font-family: var(--display);
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .btn-log:hover { background: #c42820; }
+  .btn-log:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+  /* ── LOG TABLE ── */
+  .tabs {
+    display: flex;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    padding: 9px 16px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    background: none;
+    border-radius: 0;
+    transition: all 0.12s;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .log-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .log-table th {
+    text-align: left;
+    padding: 7px 10px;
+    color: var(--muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 9px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--surface2);
+  }
+  .log-table td { padding: 7px 8px; border-bottom: 1px solid rgba(36,43,53,0.5); vertical-align: middle; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-table tr:last-child td { border-bottom: none; }
+  .log-table tr:hover td { background: rgba(255,255,255,0.015); }
+
+  .log-tail { color: var(--accent2); font-weight: 700; }
+  .log-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 1px 2px;
+  }
+  .badge-faa  { background:rgba(45,184,122,0.2); color:var(--green); }
+  .badge-311  { background:rgba(167,139,250,0.2); color:var(--purple); }
+  .badge-erhc { background:rgba(245,166,35,0.2);  color:var(--accent2); }
+  .badge-log     { background:rgba(100,116,139,0.15); color:var(--muted); }
+  .badge-council { background:rgba(167,139,250,0.2); color:var(--purple); }
+
+  .log-scroll { max-height: 300px; overflow-y: auto; }
+  .log-scroll::-webkit-scrollbar { width: 3px; }
+  .log-scroll::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .table-footer {
+    padding: 10px 14px;
+    background: var(--surface2);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .export-panel .panel-body { display: flex; flex-direction: column; gap: 10px; }
+  .export-panel p { font-size: 11px; color: var(--muted); line-height: 1.7; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 11px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  .spin { display: inline-block; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── STEP CARDS ── */
+  .ac-summary-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-size: 11px;
+  }
+  .ac-sum-tail { font-family: var(--display); font-size: 16px; font-weight: 800; color: var(--accent2); }
+  .ac-sum-sep  { color: var(--border); }
+  .ac-sum-op   { color: var(--text); }
+  .ac-sum-alt  { color: var(--text); font-weight: 700; }
+  .ac-sum-alt.low { color: var(--accent); }
+
+  .steps-container { display: flex; flex-direction: column; gap: 8px; }
+
+  .step-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+    transition: border-color 0.12s;
+  }
+
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .step-header:hover { background: rgba(255,255,255,0.02); }
+
+  .step-num {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 800;
+    color: #000;
+    flex-shrink: 0;
+  }
+
+  .step-title-block { flex: 1; min-width: 0; }
+  .step-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .step-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+  .step-check-wrap { flex-shrink: 0; }
+  .step-check-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  .step-checkbox { accent-color: var(--green); }
+
+  .step-chevron { font-size: 10px; color: var(--muted); flex-shrink: 0; width: 12px; }
+
+  .step-body {
+    border-top: 1px solid var(--border);
+    padding: 10px 12px;
+    background: var(--surface2);
+  }
+
+  .step-instructions {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.7;
+    margin-bottom: 12px;
+  }
+  .step-instructions ol { padding-left: 18px; }
+  .step-instructions li { margin-bottom: 3px; }
+  .step-instructions strong { color: var(--text); }
+
+  .step-narrative-wrap { margin-bottom: 10px; }
+  .step-narrative-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .copy-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 3px 9px;
+    font-size: 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+    transition: all 0.12s;
+  }
+  .copy-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  .step-narrative { min-height: 90px; font-size: 10.5px; line-height: 1.6; }
+
+  .step-open-btn {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--accent2);
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-decoration: none;
+    transition: all 0.12s;
+    cursor: pointer;
+  }
+  .step-open-btn:hover { background: rgba(245,166,35,0.08); border-color: var(--accent2); }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .report-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-block">
+    <div class="logo">
+      <span class="nyc">NYC </span><span class="chop">CHOP</span><span class="watch">WATCH</span>
+    </div>
+    <div class="logo-tagline">Track · Identify · Report nonessential helicopter flights</div>
+  </div>
+  <div class="header-right">
+    <div class="status-pill">
+      <div class="dot" id="loc-dot"></div>
+      <span id="loc-text">No location</span>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="scan-dot"></div>
+      <span id="scan-text">Idle</span>
+    </div>
+  </div>
+</header>
+
+<div style="background:var(--surface2);border-bottom:1px solid var(--border);padding:8px 24px;display:flex;align-items:center;gap:16px;font-size:11px;color:var(--muted);">
+  <span>Identify nonessential helicopters overhead → look up registered operators → file pre-written complaints with the FAA, NYC 311, and your Council Member.</span>
+  <span style="margin-left:auto;white-space:nowrap;flex-shrink:0;"><a href="https://stopthechopnynj.org" target="_blank" style="color:var(--muted);text-decoration:none;text-decoration-skip-ink:none;">stopthechopnynj.org →</a></span>
+</div>
+
+<main>
+
+  <!-- ── LEFT COLUMN ── -->
+  <div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-val red" id="stat-overhead">—</div>
+        <div class="stat-label">Overhead Now</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val yellow" id="stat-logged">0</div>
+        <div class="stat-label">Logged Today</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val green" id="stat-complaints">0</div>
+        <div class="stat-label">Complaints Filed</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="stat-total">0</div>
+        <div class="stat-label">All-Time Total</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Live Aircraft Scan</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select class="radius-select" id="radius-select">
+            <option value="2">2 mi radius</option>
+            <option value="5" selected>5 mi radius</option>
+            <option value="10">10 mi radius</option>
+          </select>
+          <button class="btn-primary btn-sm" id="scan-btn" onclick="scanAircraft()" title="Keyboard: S">↻ Scan Now</button>
+        </div>
+      </div>
+      <div class="panel-body">
+
+        <div class="notice notice-yellow" id="loc-notice">
+          <strong>Location required.</strong> Your coordinates are used only in this browser — never transmitted.
+        </div>
+
+        <div class="loc-row">
+          <div class="loc-display" id="loc-display">Coordinates not set</div>
+          <button class="btn-primary" onclick="getLocation()">Set Location</button>
+        </div>
+
+        <div class="notice notice-blue" id="cors-notice" style="display:none">
+          <strong>Demo mode — 4 sample aircraft shown.</strong> Live data requires deploying the Cloudflare Worker proxy. N412WA is a sample unknown aircraft showing how the FAA registry lookup works. <a href="https://globe.adsbexchange.com/" target="_blank" style="color:inherit;text-decoration:underline">View live ADS-B data →</a>
+        </div>
+
+        <div class="scan-toolbar">
+          <span class="last-scan" id="last-scan">Not scanned yet</span>
+          <span style="font-size:9px;color:var(--muted);">ADS-B EXCHANGE · <span id='auto-refresh-label'>press S to scan</span></span>
+        </div>
+
+        <div id="aircraft-list">
+          <div class="empty-state">
+            <span class="empty-icon">🚁</span>
+            Set location and tap Scan to detect helicopters.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT COLUMN ── -->
+  <div style="display:flex;flex-direction:column;gap:18px;min-width:0;">
+
+    <!-- Complaint Builder -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Complaint Builder</span>
+        <span id="selected-tail-label" style="font-family:var(--display);font-size:15px;font-weight:800;color:var(--accent2);">select aircraft →</span>
+      </div>
+      <div id="complaint-panel" style="max-height:70vh;overflow-y:auto;">
+        <div class="no-selection">
+          <span class="big">↑</span>
+          Select a helicopter from the scan list to generate complaint narratives and file with FAA, 311, and your Council Member.
+        </div>
+      </div>
+    </div>
+
+    <!-- Log + Export -->
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab active" onclick="setTab('log',this)">Incident Log <span id="log-count" style="color:var(--muted);font-size:9px;"></span></button>
+        <button class="tab" onclick="setTab('export',this)">Export / Share</button>
+        <button class="tab" onclick="setTab('ref',this)">Reference</button>
+      </div>
+
+      <div class="tab-pane active" id="tab-log">
+        <div class="log-scroll">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Tail #</th>
+                <th>Operator</th>
+                <th>Filed</th>
+              </tr>
+            </thead>
+            <tbody id="log-tbody"></tbody>
+          </table>
+        </div>
+        <div class="table-footer">
+          <button class="btn-ghost btn-sm" onclick="clearLog()" style="color:var(--accent)">Clear All</button>
+          <span style="font-size:9px;color:var(--muted);">Stored locally — stays in your browser</span>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-export">
+        <div class="panel-body export-panel">
+          <p>Export your complaint log for submission to elected officials, the FAA, or advocacy groups. Each row includes timestamp, aircraft, operator, flight type, altitude, and which complaints were filed.</p>
+          <button class="btn-primary" onclick="exportCSV()" style="width:100%">⬇ Download CSV</button>
+          <button class="btn-ghost" onclick="copyJSON()" style="width:100%">Copy JSON to Clipboard</button>
+          <div id="export-msg" style="font-size:11px;color:var(--green);min-height:16px;"></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-ref">
+        <div class="panel-body" style="font-size:11px;line-height:1.75;color:var(--muted);">
+          <div style="margin-bottom:12px;">
+            <div style="color:var(--text);font-weight:700;margin-bottom:5px;font-size:12px;">Altitude Rules (FAR Part 91.119)</div>
+            <div>Congested area minimum: <strong style="color:var(--text)">1,000 ft AGL</strong> above highest obstacle within 2,000 ft horizontal</div>
+            <div>Sparsely populated / open water: <strong style="color:var(--text)">500 ft AGL</strong></div>
+            <div style="color:var(--accent2);margin-top:4px;">⚠ ADS-B altitude is barometric (MSL), not AGL. Brooklyn terrain ~20 ft — subtract from reading for approximate AGL.</div>
+          </div>
+          <div style="margin-bottom:12px;">
+            <div style="color:var(--text);font-weight:700;margin-bottom:5px;font-size:12px;">Where to Report</div>
+            <div><strong style="color:var(--accent2)">FAA ANCIR</strong> — <a href="https://www.faa.gov/ancir" target="_blank" style="color:var(--accent2)">faa.gov/ancir</a> — noise, altitude violations, all non-sightseeing flights</div>
+            <div><strong style="color:var(--purple)">NYC 311 / EDC</strong> — <a href="https://portal.311.nyc.gov/article/?kanumber=KA-02267" target="_blank" style="color:var(--purple)">portal.311.nyc.gov</a> — NYC heliport-originating flights only; select "Other" for Blade commuter</div>
+            <div><strong style="color:var(--accent2)">Council Member</strong> — Brad Lander (CD39) or Lincoln Restler (CD34) — legislative pressure, pattern documentation</div>
+            <div style="margin-top:6px;color:var(--accent);font-size:10px;">⚠ 311 rejects complaints about NJ-origin (FlyNYON) and Hamptons flights — use FAA + Council only for those.</div>
+          </div>
+          <div>
+            <div style="color:var(--text);font-weight:700;margin-bottom:5px;font-size:12px;">Key Operators</div>
+            <div><strong style="color:var(--accent)">Blade Air Mobility</strong> — N92N, N69F, N38BL (JFK commuter) · N8BL, N18BL, N28BL (Hamptons) — registered to Helicopters Inc (lessor)</div>
+            <div style="color:var(--muted);margin-top:4px;font-size:10px;">FlyNYON (bankrupt 2022) and Liberty Helicopter tail numbers are deregistered — if you see these, treat operator as unknown and use FAA registry lookup.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <span>NYC Chop Watch v0.1 — Community tool in support of <a href="https://stopthechopnynj.org" target="_blank">Stop the Chop NY/NJ</a> · Not officially affiliated</span>
+  <span>
+    <a href="https://www.faa.gov/ancir" target="_blank">FAA ANCIR</a> ·
+    <a href="https://portal.311.nyc.gov/article/?kanumber=KA-02267" target="_blank">NYC 311</a> ·
+    <a href="https://globe.adsbexchange.com/" target="_blank">ADS-B Exchange</a> ·
+    <a href="https://github.com" target="_blank" id="github-link" style="display:none">GitHub</a>
+  </span>
+</footer>
+
+<script>
+/* ═══════════════════════════════════════
+   KNOWN OPERATORS DB
+═══════════════════════════════════════ */
+// CONFIRMED OPERATORS — verified active as of 2025
+// Source: STC tail number list cross-referenced with FAA registry
+// Blade tail numbers are registered to "HELICOPTERS INC" (lessor) but operated by Blade
+// FlyNYON (bankrupt 2022) and Liberty Helicopter tail numbers removed — all deregistered
+const OPERATORS = {
+  'N92N':  { name:'Blade Air Mobility', type:'commuter',  route:'W30th St Heliport → JFK' },
+  'N69F':  { name:'Blade Air Mobility', type:'commuter',  route:'W30th St Heliport → JFK' },
+  'N38BL': { name:'Blade Air Mobility', type:'commuter',  route:'W30th St Heliport → JFK' },
+  'N8BL':  { name:'Blade Air Mobility', type:'hamptons',  route:'Manhattan → Hamptons' },
+  'N18BL': { name:'Blade Air Mobility', type:'hamptons',  route:'Manhattan → Hamptons' },
+  'N28BL': { name:'Blade Air Mobility', type:'hamptons',  route:'Manhattan → Hamptons' },
+};
+
+// FAA registry cache — populated at scan time via proxy
+// key: tail number, value: { registrantName, model, source:'faa-registry' }
+const registryCache = {};
+
+const TYPE_LABEL = {
+  commuter:'Commuter / JFK', tourism:'Tourism', hamptons:'Hamptons Charter', unknown:'Unknown'
+};
+
+const LOW_ALT_THRESHOLD = 1020; // ft — slightly above FAR 91.119 1000ft minimum to flag potential violations
+
+/* ═══════════════════════════════════════
+   STATE
+═══════════════════════════════════════ */
+let userLat = null, userLon = null;
+let selectedAC = null;
+let log = JSON.parse(localStorage.getItem('nyc_chopwatch_log') || '[]');
+let liveAircraft = [];
+
+/* ═══════════════════════════════════════
+   LOCATION
+═══════════════════════════════════════ */
+function getLocation() {
+  if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+  document.getElementById('loc-text').textContent = 'Locating…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    userLat = pos.coords.latitude;
+    userLon = pos.coords.longitude;
+    document.getElementById('loc-display').innerHTML =
+      `<span class="coord">${userLat.toFixed(5)}, ${userLon.toFixed(5)}</span> &nbsp;±${Math.round(pos.coords.accuracy)}m`;
+    document.getElementById('loc-dot').className = 'dot live';
+    document.getElementById('loc-text').textContent = 'Location active';
+    document.getElementById('loc-notice').style.display = 'none';
+    document.getElementById('last-scan').textContent = 'Location set — scanning…';
+    scanAircraft();
+  }, () => {
+    document.getElementById('loc-dot').className = 'dot err';
+    document.getElementById('loc-text').textContent = 'Location denied';
+    alert('Location blocked. Append ?lat=40.6782&lon=-73.9442 to the URL to set manually.');
+  });
+}
+
+// Manual coords via URL params
+(function initManualLocation() {
+  const p = new URLSearchParams(window.location.search);
+  if (p.get('lat') && p.get('lon')) {
+    userLat = parseFloat(p.get('lat'));
+    userLon = parseFloat(p.get('lon'));
+    document.getElementById('loc-display').innerHTML =
+      `<span class="coord">${userLat.toFixed(5)}, ${userLon.toFixed(5)}</span> (manual)`;
+    document.getElementById('loc-dot').className = 'dot live';
+    document.getElementById('loc-text').textContent = 'Location active (manual)';
+    document.getElementById('loc-notice').style.display = 'none';
+    // Auto-scan if coords came in via URL params
+    setTimeout(scanAircraft, 300);
+  }
+})();
+
+/* ═══════════════════════════════════════
+   SCAN — ADS-B Exchange via CORS proxy
+═══════════════════════════════════════ */
+async function scanAircraft() {
+  if (!userLat || !userLon) { alert('Set your location first.'); return; }
+
+  const radiusMi = parseInt(document.getElementById('radius-select').value);
+  const radiusNm = radiusMi * 0.868976; // miles → nautical miles
+
+  const btn = document.getElementById('scan-btn');
+  btn.innerHTML = '<span class="spin">↻</span> Scanning';
+  btn.disabled = true;
+  document.getElementById('scan-dot').className = 'dot warn';
+  document.getElementById('scan-text').textContent = 'Scanning…';
+
+  let aircraft = [];
+  let demoMode = false;
+
+  try {
+    // CORS proxy endpoint — swap with your own Cloudflare Worker URL when deployed
+    const PROXY = window.ADSB_PROXY || null;
+    let url;
+
+    if (PROXY) {
+      url = `${PROXY}?lat=${userLat}&lon=${userLon}&radius=${Math.ceil(radiusNm)}`;
+    } else {
+      // Direct attempt (works in some environments / when deployed with proper headers)
+      url = `https://api.adsb.lol/v2/point/${userLat}/${userLon}/${Math.ceil(radiusNm)}`;
+    }
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    const all = data.ac || [];
+    aircraft = all.filter(isHelicopter).map(ac => enrich(ac, radiusMi));
+
+  } catch (err) {
+    console.warn('ADS-B fetch failed, using demo data:', err.message);
+    demoMode = true;
+    aircraft = getDemoData();
+    document.getElementById('cors-notice').style.display = 'block';
+  }
+
+  // Filter by actual radius (API radius is approx)
+  aircraft = aircraft.filter(ac => !ac.distMi || ac.distMi <= radiusMi);
+  // Sort by distance
+  aircraft.sort((a,b) => (a.distMi||99) - (b.distMi||99));
+
+  liveAircraft = aircraft;
+  renderList(aircraft);
+
+  document.getElementById('stat-overhead').textContent = aircraft.length + (demoMode ? '*' : '');
+  document.getElementById('scan-dot').className = demoMode ? 'dot warn' : 'dot live';
+  document.getElementById('scan-text').textContent = demoMode ? 'Demo mode (4 sample aircraft)' : `${aircraft.length} found`;
+  if (demoMode) document.getElementById('auto-refresh-label').textContent = 'demo — deploy for live data';
+  document.getElementById('last-scan').textContent = `Last scan: ${new Date().toLocaleTimeString()}`;
+
+  btn.innerHTML = '↻ Scan';
+  btn.disabled = false;
+
+  // Background FAA registry lookup for unknown aircraft
+  if (!demoMode) {
+    lookupRegistryBatch(aircraft);
+    scheduleAutoRefresh();
+  }
+}
+
+let autoRefreshTimer = null;
+function scheduleAutoRefresh() {
+  if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
+  autoRefreshTimer = setTimeout(() => {
+    if (userLat && userLon && window.ADSB_PROXY) {
+      document.getElementById('auto-refresh-label').textContent = 'auto-refreshing…';
+      scanAircraft();
+    }
+  }, 90000);
+  document.getElementById('auto-refresh-label').textContent = 'next refresh ~90s';
+}
+
+async function lookupRegistryBatch(aircraft) {
+  // Only look up tails NOT already in our confirmed OPERATORS dict
+  // and not already cached — avoid redundant calls
+  const toFetch = aircraft
+    .filter(ac => ac.tail && ac.tail !== '?' && !OPERATORS[ac.tail] && !registryCache[ac.tail])
+    .map(ac => ac.tail)
+    .filter((t, i, a) => a.indexOf(t) === i); // dedupe
+
+  if (!toFetch.length) return;
+
+  const PROXY = window.ADSB_PROXY || null;
+  if (!PROXY) return; // Registry lookup requires proxy — skip in demo/local mode
+
+  await Promise.allSettled(toFetch.map(async tail => {
+    try {
+      // Strip leading N for the AirPuff API format
+      const stripped = tail.replace(/^N/, '');
+      const url = `${PROXY}?registry=${stripped}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (d.registrant_name) {
+        registryCache[tail] = {
+          registrantName: toTitleCase(d.registrant_name),
+          model: d.aircraft_manufacturer_name && d.aircraft_model_name
+            ? toTitleCase(d.aircraft_manufacturer_name) + ' ' + d.aircraft_model_name
+            : null,
+          source: 'faa-registry'
+        };
+        // Re-enrich this aircraft in the live list and re-render
+        const idx = liveAircraft.findIndex(ac => ac.tail === tail);
+        if (idx >= 0) {
+          liveAircraft[idx] = enrich(liveAircraft[idx].raw, null);
+          renderList(liveAircraft);
+          // If this aircraft is currently selected, refresh complaint panel
+          if (selectedAC && selectedAC.tail === tail) {
+            selectedAC = liveAircraft[idx];
+            buildComplaintUI(selectedAC);
+          }
+        }
+      }
+    } catch (e) { /* silent fail — registry is best-effort */ }
+  }));
+}
+
+function toTitleCase(str) {
+  if (!str) return str;
+  return str.toLowerCase().split(' ').map(function(w){ return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+}
+
+function isHelicopter(ac) {
+  const cat = (ac.category || '').toUpperCase();
+  const t   = (ac.t || ac.type || '').toUpperCase();
+  const heliTypes = ['EC35','EC45','EC20','EC30','H500','S76','S92','B407','B429',
+    'AS50','AS55','R44','R22','MD52','A109','A119','AW09','AW19','ENSTROM','H125',
+    'H130','H135','H145','H160','H175','H215','H225','UH60','UH72'];
+  return cat === 'A7' || t.startsWith('H') ||
+    heliTypes.includes(t) ||
+    (ac.desc || '').toLowerCase().includes('heli');
+}
+
+function enrich(ac, radiusMi) {
+  const tail = ((ac.r || ac.registration || '')).toUpperCase().trim() || ac.hex?.toUpperCase() || '?';
+  const known = OPERATORS[tail] || null;
+  const cached = registryCache[tail] || null;
+  const alt = ac.alt_baro || ac.alt_geom || null;
+  const isLow = alt !== null && alt < LOW_ALT_THRESHOLD;
+  const dist = (ac.lat && ac.lon) ? haversine(userLat, userLon, ac.lat, ac.lon) : null;
+
+  let type = known?.type || inferType(ac);
+
+  // Operator resolution with explicit sourcing:
+  // - 'confirmed'  : in our verified OPERATORS dict (Blade only currently)
+  // - 'faa-registry': registered owner from FAA registry (may be lessor not operator)
+  // - 'adsb'       : broadcast by aircraft (unreliable, rarely present)
+  // - null         : unknown
+  let operator = null, operatorSource = null, registeredTo = null;
+
+  if (known) {
+    operator = known.name;
+    operatorSource = 'confirmed';
+  }
+  if (cached) {
+    registeredTo = cached.registrantName;
+    if (!operator && cached.registrantName) {
+      operator = cached.registrantName;
+      operatorSource = 'faa-registry';
+    }
+  } else if (!operator && ac.ownOp) {
+    operator = ac.ownOp;
+    operatorSource = 'adsb';
+  }
+
+  return {
+    tail, hex: ac.hex, type,
+    operator, operatorSource, registeredTo,
+    route: known?.route || buildRoute(ac),
+    model: cached?.model || ac.desc || ac.t || 'Helicopter',
+    altitude: alt, isLow,
+    speed: ac.gs ? Math.round(ac.gs) : null,
+    lat: ac.lat, lon: ac.lon,
+    distMi: dist,
+    flight: (ac.flight || '').trim(),
+    desc: ac.desc || ac.t || 'Helicopter',
+    raw: ac
+  };
+}
+
+function inferType(ac) {
+  const orig = (ac.orig_iata || ac.orig || '').toUpperCase();
+  const dest = (ac.dest_iata || ac.dest || '').toUpperCase();
+  const fl   = (ac.flight || '').toUpperCase();
+  if (['JFK','EWR','LGA'].includes(orig) || ['JFK','EWR','LGA'].includes(dest)) return 'commuter';
+  if (['HTO','FOK','MHV','ISP'].includes(orig) || ['HTO','FOK','MHV','ISP'].includes(dest)) return 'hamptons';
+  if (fl.includes('BLADE') || fl.includes('BLDX')) return 'commuter';
+  return 'unknown';
+}
+
+function buildRoute(ac) {
+  const o = ac.orig_iata || ac.orig;
+  const d = ac.dest_iata || ac.dest;
+  return (o && d) ? `${o} → ${d}` : null;
+}
+
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 3958.8, r = Math.PI/180;
+  const dLat = (lat2-lat1)*r, dLon = (lon2-lon1)*r;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function getDemoData() {
+  // Seed registryCache for N412WA so it shows realistic FAA registry data in demo
+  if (!registryCache['N412WA']) {
+    registryCache['N412WA'] = { registrantName: 'Metro Aviation Inc', model: 'Bell 407', source: 'faa-registry' };
+  }
+  const raw = [
+    { r:'N92N',  hex:'a1b2c3', alt_baro:1750, gs:118, lat:userLat+0.012, lon:userLon+0.006, flight:'BLADE1', t:'B407', desc:'Bell 407',       category:'A7' },
+    { r:'N38BL', hex:'a4b5c6', alt_baro:2200, gs:130, lat:userLat-0.008, lon:userLon+0.018, flight:'BLADE3', t:'EC35', desc:'Airbus EC135',    category:'A7' },
+    { r:'N8BL',  hex:'a5c7d8', alt_baro:2800, gs:145, lat:userLat-0.018, lon:userLon-0.022, flight:'BLADE7', t:'S76',  desc:'Sikorsky S-76',   category:'A7' },
+    { r:'N412WA',hex:'a7b8c9', alt_baro:850,  gs:72,  lat:userLat+0.025, lon:userLon-0.010, flight:'WA412',  t:'B407', desc:'Bell 407',        category:'A7' },
+  ];
+  return raw.map(ac => enrich(ac, 5));
+}
+
+/* ═══════════════════════════════════════
+   RENDER LIST
+═══════════════════════════════════════ */
+function renderList(aircraft) {
+  const el = document.getElementById('aircraft-list');
+  if (!aircraft.length) {
+    el.innerHTML = '<div class="empty-state"><span class="empty-icon" style="font-size:28px;">✓</span>No helicopters detected within range.<br><span style="font-size:10px;">Rescan anytime or widen the radius.</span></div>';
+    return;
+  }
+  el.innerHTML = '';
+  aircraft.forEach(ac => {
+    const card = document.createElement('div');
+    card.className = 'aircraft-card' + (ac.isLow ? ' violation' : '');
+    card.onclick = () => selectAC(ac, card);
+
+    const altClass  = ac.isLow ? 'low' : 'ok';
+    const altStr    = ac.altitude != null ? ac.altitude.toLocaleString() : '—';
+    const distStr   = ac.distMi != null ? `${ac.distMi.toFixed(1)} mi` : '—';
+    const opClass = ac.operator ? (ac.operatorSource === 'confirmed' ? '' : 'registry') : 'unk';
+    const opLabel = ac.operator || 'Unknown operator';
+    const srcBadge = ac.operatorSource === 'confirmed'
+      ? '<span class="src-badge src-confirmed">✓ confirmed</span>'
+      : ac.operatorSource === 'faa-registry'
+        ? '<span class="src-badge src-registry">FAA registry</span>'
+        : ac.operatorSource === 'adsb'
+          ? '<span class="src-badge src-adsb">ADS-B</span>'
+          : '<span class="src-badge src-unknown">registry pending</span>';
+
+    let tagsHTML = `<span class="tag tag-${ac.type}">${TYPE_LABEL[ac.type]||ac.type}</span>`;
+    if (ac.isLow) tagsHTML += `<span class="tag tag-violation">⚠ Low Alt</span>`;
+
+    card.innerHTML = `
+      <div>
+        <div class="ac-tail">${ac.tail}</div>
+        <div class="ac-type-desc">${ac.model || ac.desc}</div>
+        <div class="ac-operator ${opClass}">${opLabel} ${srcBadge}</div>
+        <div class="ac-tags">${tagsHTML}</div>
+      </div>
+      <div class="ac-meta">
+        <div class="ac-alt ${altClass}">${altStr}<span class="ac-alt-unit"> ft</span></div>
+        <div class="ac-dist">${distStr} away</div>
+        ${ac.route ? `<div class="ac-route">${ac.route}</div>` : ''}
+      </div>
+    `;
+    el.appendChild(card);
+  });
+}
+
+/* ═══════════════════════════════════════
+   SELECT + BUILD COMPLAINT
+═══════════════════════════════════════ */
+function selectAC(ac, cardEl) {
+  document.querySelectorAll('.aircraft-card').forEach(c => c.classList.remove('selected'));
+  cardEl.classList.add('selected');
+  selectedAC = ac;
+  document.getElementById('selected-tail-label').textContent = ac.tail + ' · ' + (TYPE_LABEL[ac.type] || ac.type);
+  buildComplaintUI(ac);
+}
+
+/* ═══════════════════════════════════════
+   COMPLAINT ROUTING
+   Based on real 311/FAA jurisdiction rules:
+   - Commuter (Blade/JFK, W30th origin) → FAA + 311/EDC
+   - Tourism NJ-origin (FlyNYON etc.)   → FAA only (311 rejects NJ-origin)
+   - Tourism NYC-heliport origin        → FAA + 311/EDC
+   - Hamptons charter                   → FAA only
+   - Low altitude any type              → FAA priority + Council Member email
+═══════════════════════════════════════ */
+function getComplaintRoutes(ac) {
+  // FAA ANCIR — always applicable for nonessential/noise/altitude
+  const faa = {
+    id: 'faa',
+    label: 'FAA ANCIR',
+    sublabel: 'faa.gov/ancir',
+    desc: 'Federal noise & altitude complaints',
+    url: 'https://www.faa.gov/ancir',
+    priority: true,
+    color: 'var(--green)',
+    checkId: 'chk-faa',
+    instructions: [
+      'Click <strong>"Submit a Noise Complaint or Inquiry"</strong>',
+      'Select <strong>Helicopter</strong> as aircraft type',
+      `Enter tail # <strong>${ac.tail}</strong> in the aircraft registration field`,
+      'Set incident location to your address in central Brooklyn',
+      '<strong>"Have you contacted the airport?"</strong> — select <strong>No</strong>. This question is aimed at fixed-airport noise; helicopter commuter/charter flights don\'t have a relevant local airport to contact.',
+      'Paste the narrative below into the description field',
+      'Submit — you\'ll receive a case number by email'
+    ]
+  };
+
+  // 311/EDC — only valid for W30th or NYC-heliport originating flights
+  // Blade commuters use W30th (not city-owned, but 311 still accepts "Other")
+  // NJ-origin tourism: 311 explicitly rejects these
+  // 311/EDC accepts commuter (Blade/W30th) reliably. Tourism flights are often NJ-origin and get rejected.
+  const use311 = ac.type === 'commuter';
+  const edc = use311 ? {
+    id: '311',
+    label: 'NYC 311 / EDC',
+    sublabel: 'portal.311.nyc.gov',
+    desc: ac.type === 'commuter' ? 'City complaint — select "Other" under EDC' : 'City complaint — sightseeing helicopter',
+    url: 'https://portal.311.nyc.gov/article/?kanumber=KA-02267',
+    priority: false,
+    color: 'var(--purple)',
+    checkId: 'chk-311',
+    instructions: [
+      'Scroll to <strong>"EDC Complaints"</strong> section and click the report button',
+      'Select agency: <strong>NYC Economic Development Corporation (EDC)</strong>',
+      ac.type === 'commuter'
+        ? 'When asked helicopter type: select <strong>"Other"</strong> (commuter flights aren\'t listed directly)'
+        : 'When asked helicopter type: select <strong>"Sightseeing"</strong>',
+      'Enter your Brooklyn address as the incident location',
+      'In description: paste the narrative text below',
+      'Submit — complaints count toward EDC tracking data'
+    ]
+  } : null;
+
+  // NYC Council Member — especially useful for low-altitude or pattern violations
+  // Lincoln Restler covers north Brooklyn; Brad Lander covers central/south Brooklyn
+  const council = {
+    id: 'council',
+    label: 'Council Member',
+    sublabel: ac.isLow ? 'Altitude violation — high priority' : 'Pattern documentation',
+    desc: 'Email Brad Lander (CD39) or Lincoln Restler (CD34)',
+    url: '#council-email',  // resolved dynamically on click via openCouncilEmail()
+    priority: ac.isLow,
+    color: ac.isLow ? 'var(--accent)' : 'var(--accent2)',
+    checkId: 'chk-council',
+    instructions: [
+      'Click "Open Council Member ↗" — a pre-written email will open in your mail app',
+      'The subject and body are pre-filled with flight details and a personal narrative',
+      ac.isLow
+        ? '<strong>This aircraft was below legal altitude</strong> — the email notes the potential FAR 91.119 violation. Send as-is or add your own observations.'
+        : 'Add a personal sentence about the noise impact on your household before sending — makes it more compelling.',
+      'Council offices log these emails and use complaint volume to support legislation'
+    ]
+  };
+
+  return [faa, edc, council].filter(Boolean);
+}
+
+function buildComplaintUI(ac) {
+  const now = new Date();
+  const ts  = now.toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const narrative = generateNarrative(ac, ts);
+  const routes = getComplaintRoutes(ac);
+
+  const violationBanner = ac.isLow ? `
+    <div class="notice notice-red" style="margin-bottom:14px;">
+      <strong>⚠ Potential FAR 91.119 violation:</strong> ${ac.altitude?.toLocaleString()} ft barometric — below 1,000 ft AGL minimum over congested areas. File FAA complaint and include altitude.
+    </div>` : '';
+
+  // Operator sourcing note for complaint accuracy
+  const operatorNote = (ac.operatorSource === 'confirmed' && ac.operator === 'Blade Air Mobility')
+    ? `<div class="notice notice-blue" style="margin-bottom:10px;font-size:10px;">
+        <strong>Operator ID:</strong> Aircraft registered to Helicopters Inc (lessor), operated commercially by <strong>Blade Air Mobility</strong>. Both names included in the complaint narrative.
+      </div>` : '';
+
+  // Routing note for Hamptons/NJ-origin — explain why 311 is excluded
+  const routingNote = (ac.type === 'hamptons' || ac.type === 'tourism' || ac.type === 'unknown')
+    ? `<div class="notice notice-blue" style="margin-bottom:14px;font-size:10px;">
+        <strong>Routing note:</strong> ${ac.type === 'hamptons' ? 'Hamptons charter flights originate outside NYC — 311/EDC will reject this.' : ac.type === 'tourism' ? 'Tour flights originating outside NYC are outside EDC jurisdiction — 311 may reject.' : 'Flight origin unknown — file with FAA. File 311 only if you believe the flight originated from a NYC heliport.'} Use FAA ANCIR + Council Member email.
+      </div>` : '';
+
+  // Build step cards
+  const stepCards = routes.map((r, i) => `
+    <div class="step-card" id="step-${r.id}">
+      <div class="step-header" onclick="toggleStep('${r.id}')">
+        <div class="step-num" style="background:${r.color};">${i+1}</div>
+        <div class="step-title-block">
+          <div class="step-title">${r.label} ${r.priority ? '<span class="tag tag-violation" style="font-size:9px;vertical-align:middle;">Priority</span>' : ''}</div>
+          <div class="step-sub">${r.sublabel}</div>
+        </div>
+        <div class="step-check-wrap">
+          <label class="step-check-label" onclick="event.stopPropagation()">
+            <input type="checkbox" id="${r.checkId}" class="step-checkbox"> Done
+          </label>
+        </div>
+        <div class="step-chevron" id="chev-${r.id}">▶</div>
+      </div>
+      <div class="step-body" id="body-${r.id}" style="display:none;">
+        <div class="step-instructions">
+          <ol>${r.instructions.map(s => `<li>${s}</li>`).join('')}</ol>
+        </div>
+        <div class="step-narrative-wrap">
+          <div class="step-narrative-label">
+            Complaint text — copy and paste into the agency form
+            <button class="copy-btn" onclick="copyNarrative('narr-${r.id}', this)">⎘ Copy</button>
+          </div>
+          <textarea class="field-val editable step-narrative" autocomplete="off" spellcheck="false" id="narr-${r.id}" rows="5">${r.id === 'council' ? generateEmailNarrative(ac, ts) : narrative}</textarea>
+        </div>
+        <a class="step-open-btn" href="${r.id === 'council' ? '#' : r.url}" target="${r.id === 'council' ? '' : '_blank'}" onclick="${r.id === 'council' ? 'openCouncilEmail(event)' : 'autoCheckOnOpen(\'' + r.checkId + '\')'}" data-tail="${ac.tail}">
+          Open ${r.label} ↗
+        </a>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('complaint-panel').innerHTML = `
+    <div class="panel-body" style="padding:12px;">
+      ${violationBanner}${operatorNote}${routingNote}
+
+      <div class="ac-summary-bar">
+        <span class="ac-sum-tail">${ac.tail}</span>
+        <span class="ac-sum-sep">·</span>
+        <span class="ac-sum-op">${ac.operator || 'Unknown operator'}</span>
+        <span class="ac-sum-sep">·</span>
+        <span class="ac-sum-alt ${ac.isLow ? 'low' : ''}">${ac.altitude != null ? ac.altitude.toLocaleString()+' ft' : '—'}</span>
+
+      </div>
+
+      <div class="steps-container">
+        ${stepCards}
+      </div>
+
+      <button class="btn-log" onclick="logIncident()" style="margin-top:12px;" title="Keyboard: L">▶ Log This Incident</button>
+    </div>
+  `;
+
+  // Auto-open first step
+  toggleStep(routes[0].id);
+}
+
+function toggleStep(id) {
+  const body  = document.getElementById('body-' + id);
+  const chev  = document.getElementById('chev-' + id);
+  const isOpen = body.style.display !== 'none';
+  // Collapse all other steps
+  document.querySelectorAll('.step-body').forEach(b => { if (b.id !== 'body-' + id) b.style.display = 'none'; });
+  document.querySelectorAll('.step-chevron').forEach(c => { if (c.id !== 'chev-' + id) c.textContent = '▶'; });
+  body.style.display = isOpen ? 'none' : 'block';
+  chev.textContent   = isOpen ? '▶' : '▼';
+}
+
+function autoCheckOnOpen(checkId) {
+  // no-op — user manually checks Done after submitting
+}
+
+// Update step card border color when checked
+document.addEventListener('change', e => {
+  if (e.target.classList.contains('step-checkbox')) {
+    const card = e.target.closest('.step-card');
+    const label = e.target.closest('.step-check-label');
+    if (card) card.style.borderColor = e.target.checked ? 'var(--green)' : 'var(--border)';
+    if (label) {
+      label.style.color = e.target.checked ? 'var(--green)' : '';
+      label.style.borderColor = e.target.checked ? 'var(--green)' : '';
+    }
+  }
+});
+
+function copyNarrative(textareaId, btn) {
+  const text = document.getElementById(textareaId)?.value || '';
+  const ta = document.getElementById(textareaId);
+  if (ta) { ta.select(); ta.setSelectionRange(0, 99999); }
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = '✓ Copied';
+    btn.style.color = 'var(--green)';
+    setTimeout(() => { btn.textContent = '⎘ Copy'; btn.style.color = ''; if(ta) ta.blur(); }, 2000);
+  }).catch(() => {
+    // Fallback for browsers that block clipboard without HTTPS
+    if (ta) { ta.focus(); ta.select(); document.execCommand('copy'); }
+    btn.textContent = '✓ Copied';
+    btn.style.color = 'var(--green)';
+    setTimeout(() => { btn.textContent = '⎘ Copy'; btn.style.color = ''; }, 2000);
+  });
+}
+
+function generateEmailNarrative(ac, ts) {
+  // Shorter version for Council Member email — personal, direct, no regulatory jargon
+  const opLine = ac.operatorSource === 'confirmed'
+    ? `operated by ${ac.operator}`
+    : ac.registeredTo ? `registered to ${ac.registeredTo}` : 'operator unidentified';
+  const altLine = ac.altitude
+    ? (ac.isLow
+        ? ` at approximately ${ac.altitude.toLocaleString()} ft — potentially below the FAR 91.119 minimum altitude for congested areas.`
+        : ` at approximately ${ac.altitude.toLocaleString()} ft.`)
+    : '.';
+  return `Dear Council Member Lander,
+
+On ${ts}, I observed a helicopter (tail # ${ac.tail}, ${opLine}) flying over my neighborhood in central Brooklyn${altLine}
+
+As a Brooklyn resident, I'm writing to document this nonessential flight and ask for your continued support of legislation to reduce helicopter traffic over our communities. Each flight like this contributes to ongoing noise and air quality impacts for residents along these routes.
+
+Thank you for your advocacy on this issue.`;
+}
+
+function generateNarrative(ac, ts) {
+  // Build operator string with appropriate precision based on data source
+  function operatorStr() {
+    if (ac.operatorSource === 'confirmed') {
+      // Blade — legally accurate: registered to lessor, operated by Blade
+      const regStr = ac.registeredTo ? `, registered to ${ac.registeredTo}` : '';
+      return `${ac.operator}${regStr}`;
+    }
+    if (ac.operatorSource === 'faa-registry') {
+      return `an operator registered as ${ac.operator} (FAA registry)`;
+    }
+    if (ac.registeredTo) {
+      return `an operator registered as ${ac.registeredTo} (FAA registry)`;
+    }
+    return 'an unidentified operator';
+  }
+
+  const typeDesc = {
+    commuter: `a commuter helicopter operated by ${operatorStr()}, traveling between a Manhattan heliport and JFK Airport`,
+    tourism:  `a sightseeing helicopter operated by ${operatorStr()} conducting commercial tour flights`,
+    hamptons: `a charter helicopter operated by ${operatorStr()} on a Manhattan-to-Hamptons route`,
+    unknown:  `an unidentified helicopter`
+  };
+
+  const modelStr = (ac.model && ac.model !== ac.desc) ? ` (${ac.model})` : '';
+  const altLine = ac.altitude
+    ? (ac.isLow
+        ? `The aircraft was observed at approximately ${ac.altitude.toLocaleString()} ft (barometric/MSL) — below the 1,000 ft AGL minimum required over congested areas under FAR 91.119(b).`
+        : `The aircraft was observed at approximately ${ac.altitude.toLocaleString()} ft (barometric/MSL).`)
+    : '';
+
+  const tailLine = `Aircraft tail #: ${ac.tail}${modelStr}.${ac.route ? ' Route: ' + ac.route + '.' : ''}`;
+
+  return "On " + ts + ", I observed " + (typeDesc[ac.type]||typeDesc.unknown) + " over my residential neighborhood in central Brooklyn, NY. " + tailLine + (altLine ? "\n\n" + altLine : "") + "\n\nThis flight caused a noise disturbance over a densely populated residential area. Please log this complaint formally.";
+}
+
+function openCouncilEmail(e) {
+  e.preventDefault();
+  if (!selectedAC) return;
+  const ts = new Date().toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const subject = encodeURIComponent('Helicopter Complaint — ' + selectedAC.tail + ' over Brooklyn ' + new Date().toLocaleDateString());
+  const body = encodeURIComponent(generateNarrative(selectedAC, ts));
+  window.open('mailto:lander@council.nyc.gov?subject=' + subject + '&body=' + body, '_blank');
+}
+
+/* ═══════════════════════════════════════
+   LOG INCIDENT
+═══════════════════════════════════════ */
+function logIncident() {
+  if (!selectedAC) return;
+  const entry = {
+    id: Date.now(),
+    timestamp: new Date().toISOString(),
+    tail: selectedAC.tail,
+    operator: selectedAC.operator || 'Unknown',
+    type: selectedAC.type,
+    route: selectedAC.route || '',
+    altitude: selectedAC.altitude,
+    isLow: selectedAC.isLow,
+    speed: selectedAC.speed,
+    lat: userLat, lon: userLon,
+    faaFiled:     document.getElementById('chk-faa')?.checked     || false,
+    nyc311:       document.getElementById('chk-311')?.checked     || false,
+    councilFiled: document.getElementById('chk-council')?.checked || false,
+    narrative: (document.getElementById('narr-faa')?.value || '').substring(0, 600)
+  };
+
+  log.unshift(entry);
+  localStorage.setItem('nyc_chopwatch_log', JSON.stringify(log));
+  renderLog();
+  updateStats();
+
+  const btn = document.querySelector('.btn-log');
+  btn.textContent = '✓ Incident Logged';
+  btn.style.background = 'var(--green)';
+  btn.style.color = '#000';
+  setTimeout(() => { btn.textContent = '▶ Log This Incident'; btn.style.background = ''; btn.style.color = ''; }, 2200);
+}
+
+function renderLog() {
+  const tbody = document.getElementById('log-tbody');
+  if (!log.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px;font-size:11px;line-height:2;">No incidents logged yet.<br><span style="font-size:10px;">Log an incident after filing complaints to track your activity.</span></td></tr>';
+    return;
+  }
+  tbody.innerHTML = log.slice(0,100).map(e => {
+    const t = new Date(e.timestamp);
+    const ts = t.toLocaleDateString('en-US',{month:'short',day:'numeric'}) + ' ' +
+               t.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    const badges = [
+      e.faaFiled     ? `<span class="badge badge-faa">FAA</span>`     : '',
+      e.nyc311       ? `<span class="badge badge-311">311</span>`     : '',
+      e.councilFiled ? `<span class="badge badge-council">Council</span>` : '',
+      (!e.faaFiled && !e.nyc311 && !e.councilFiled) ? `<span class="badge badge-log">logged</span>` : ''
+    ].join('');
+    const opShort = e.operator && e.operator !== 'Unknown' ? e.operator.replace('Air Mobility','').replace('Helicopter','Heli').trim() : '—';
+    return `<tr>
+      <td class="log-time">${ts}</td>
+      <td class="log-tail">${e.tail}${e.isLow ? ' <span class="tag tag-violation" style="font-size:8px;vertical-align:middle;">low</span>':''}</td>
+      <td style="font-size:10px;color:var(--muted);">${opShort}</td>
+      <td>${badges}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateStats() {
+  const today = new Date().toDateString();
+  const todayEntries = log.filter(e => new Date(e.timestamp).toDateString() === today);
+  const withComplaints = log.filter(e => e.faaFiled || e.nyc311 || e.councilFiled);
+  document.getElementById('stat-logged').textContent    = todayEntries.length;
+  document.getElementById('stat-complaints').textContent = withComplaints.length;
+  document.getElementById('stat-total').textContent     = log.length;
+  const logCountEl = document.getElementById('log-count');
+  if (logCountEl) logCountEl.textContent = log.length ? '(' + log.length + ')' : '';
+}
+
+/* ═══════════════════════════════════════
+   EXPORT
+═══════════════════════════════════════ */
+function exportCSV() {
+  if (!log.length) { alert('No incidents to export.'); return; }
+  const headers = ['timestamp','tail','operator','type','route','altitude_ft','is_low_alt','speed_kts','observer_lat','observer_lon','faa_filed','nyc311_filed','council_filed'];
+  const rows = log.map(e => headers.map(h => {
+    const v = { timestamp:e.timestamp, tail:e.tail, operator:e.operator, type:e.type, route:e.route,
+      altitude_ft:e.altitude, is_low_alt:e.isLow, speed_kts:e.speed,
+      observer_lat:e.lat, observer_lon:e.lon,
+      faa_filed:e.faaFiled, nyc311_filed:e.nyc311, council_filed:e.councilFiled }[h];
+    return `"${(v??'').toString().replace(/"/g,'""')}"`;
+  }).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([csv],{type:'text/csv'})),
+    download: `nyc_chopwatch_${new Date().toISOString().split('T')[0]}.csv`
+  });
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  const cFiled = log.filter(e => e.faaFiled || e.nyc311 || e.councilFiled).length;
+  document.getElementById('export-msg').textContent = `Exported ${log.length} incidents (${cFiled} with complaints filed).`;
+}
+
+function copyJSON() {
+  navigator.clipboard.writeText(JSON.stringify(log,null,2));
+  document.getElementById('export-msg').textContent = 'Copied to clipboard.';
+}
+
+function clearLog() {
+  if (!log.length) { alert('No incidents to clear.'); return; }
+  if (!confirm(`Delete all ${log.length} logged incidents? Cannot be undone.`)) return;
+  log = [];
+  localStorage.removeItem('nyc_chopwatch_log');
+  renderLog();
+  updateStats();
+}
+
+/* ═══════════════════════════════════════
+   TABS
+═══════════════════════════════════════ */
+function setTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+/* ── INIT ── */
+renderLog();
+updateStats();
+showRecentActivity();
+
+function showRecentActivity() {
+  const today = new Date().toDateString();
+  const todayEntries = log.filter(e => new Date(e.timestamp).toDateString() === today);
+  if (todayEntries.length > 0) {
+    const filed = todayEntries.filter(e => e.faaFiled || e.nyc311 || e.councilFiled).length;
+    console.log(`ChopWatch: ${todayEntries.length} incidents logged today, ${filed} with complaints filed.`);
+  }
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.key === 's' || e.key === 'S') { e.preventDefault(); scanAircraft(); }
+  if (e.key === 'l' || e.key === 'L') { e.preventDefault(); logIncident(); }
+  if (e.key === '?' ) { e.preventDefault(); setTab('ref', document.querySelector('.tab:last-child')); }
+});
+</script>
+</body>
+</html>
